@@ -1,7 +1,7 @@
 // 修改自 Traveler：魔法學院頭像、青綠焦點框與金色等待提示。
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
 import { assignPortraits } from "./portraits.js";
 import { ROTATE_MS, nextImage } from "./background.js";
 // localStorage 內容可能損毀；壞資料退回預設，不讓模組初始化失敗。
@@ -76,6 +76,9 @@ export default class Tabs extends View {
       this.portraits = portraits;
       localStorage.setItem("portraits", JSON.stringify(portraits));
     }
+    // 位址（t98 之類）與 agents 卡片同一個 ID；分頁內多個終端全部列出
+    const addrs = {};
+    for (const p of panes()) if (p.terminal) (addrs[p.tab] ??= []).push(p.terminal);
     const stop = (_e, cx) => cx.stop_propagation();
     const button = (id, label, action, pill) => div().id(id).size(pill ? 36 : 26).flex_none().flex().items_center().justify_center().text_color(t.dim)
       .when(pill, el => el.rounded(8).text_size(18).bg(t.surface).border(1).border_color(t.border)).hover(s => s.bg(t.hover).text_color(t.foreground))
@@ -97,6 +100,8 @@ export default class Tabs extends View {
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .child(image(portraits[c.id]).size(30).rounded(6).flex_none())
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
+        .when(Boolean(addrs[c.id]), el => el.child(div().flex_none().px(4).rounded(4).border(1).border_color(t.border).text_size(10).text_color(t.dim)
+          .child(addrs[c.id].join(", "))))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
         .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))))

@@ -83,7 +83,9 @@ class Pane extends View {
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
         .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }))
-        .child(this.button(t, `ph-x-${pane}`, "close", "pane.close", { pane })));
+        .child(this.button(t, `ph-x-${pane}`, "close", "pane.close", { pane })))
+      // 位址（t98 之類）與 agents 卡片、上方分頁同一個 ID；放最右側，hover 出現按鈕時位置不跳。mod pane 沒有 terminal 不顯示
+      .when(Boolean(p.terminal), el => el.child(div().flex_none().px(4).rounded(4).border(1).border_color(t.border).text_size(10).text_color(t.dim).child(p.terminal)));
   }
 }
 
