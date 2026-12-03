@@ -81,7 +81,9 @@ class Malfoid extends View {
               .min_w(0)
               .gap(8)
               .items_center()
-              .child(div().flex_1().min_w(0).truncate().font_semibold().when(a.focused, el => el.text_color(t.accent)).child(a.tab_name || a.address)),
+              .child(div().flex_1().min_w(0).truncate().font_semibold().when(a.focused, el => el.text_color(t.accent)).child(a.tab_name || a.address))
+              // 位址（t98 之類）就是 herdr-core read/send 用的 ID：顯示在卡片上，才能指定 agent A 去讀 agent B
+              .child(div().flex_none().px(4).rounded(4).border(1).border_color(t.border).text_size(10).text_color(t.dim).child(a.address)),
           )
           .child(h_flex().gap(6).items_center()
             .child(div().size(6).rounded_full().bg(statusColor)
