@@ -1,7 +1,7 @@
 // 修改自 Traveler：魔法學院四態角色卡，跟隨 Herdr 即時狀態。
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, run, setAgentOrder, layout, theme, window, setShared } from "herdr";
+import { agents, run, openOverlay, setAgentOrder, layout, theme, window, setShared } from "herdr";
 import { SIDEBAR_WIDTH, TICK_MS, frameColor, iconKind, iconSrc, nextSidebarWidth, phaseOffset, spritePath, stateFor, statusText } from "./lib.js";
 
 import { theme as cornerTheme } from "herdr";
@@ -70,6 +70,8 @@ class Malfoid extends View {
       .on_click(() => run("agent.focus", { terminal: a.address }))
       // 雙擊改名（同 tabs）：卡片標題是 tab_name，所以改的是所屬 tab；不帶 name 會跳出輸入框
       .on_mouse_down("left", (e) => { if (e.click_count === 2) run("tab.rename", { id: a.tab }); })
+      // 右鍵開內建 tab 選單（Rename / New tab / Close），同 tabs 的做法
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: a.tab, space: a.space } } }); })
       .relative()
       .child(image(spritePath(state, now)).w(72).h(96).flex_none())
       .child(
