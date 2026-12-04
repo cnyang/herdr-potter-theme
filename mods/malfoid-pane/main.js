@@ -1,25 +1,12 @@
-// 修改自 Herdr 內建 pane：標題列上緣切 7px 圓角，貼合 pane 卡片（8px + 1px 邊框）。
+// 修改自 Herdr 新版 sheet-pane：標題列顯示 圖示、名稱、資料夾 · git 分支。
+// 標題列貼在 pane 上緣、全方角：圓角由 layout 的 work-body（sheet）一次裁切，這裡不用再蓋角。
 // A pane's header, for layouts that frame their panes:
 //   { "tab": "active", "pane": { "header": { "content": { "mod": "pane" } } } }
-// Shows the program's icon (the app's program table), the agent's name or
-// the terminal's title, the folder, and the agent's status; buttons split, zoom and close
-// this pane. Props from the app: { pane, terminal }. Click: focus the pane.
+// Props from the app: { pane, terminal }. Click: focus the pane.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home } from "herdr";
-
-import { theme as cornerTheme } from "herdr";
-import { div as cornerDiv } from "gpui-kit";
-
-// 節點 background 的圖片不吃 radius，方角會露在圓角外；從外側用 canvas 色粗框蓋住四個角。
-// r = 開口半徑（卡片圓角）；bottom=false 只遮上緣（pane 標題列）；border=true 補 1px 邊框（面板本身沒畫邊框時）。
-const withCorners = (el, r, bottom = true, border = false) => {
-  const t = cornerTheme(), w = 24;
-  return cornerDiv().relative().size_full().overflow_hidden().child(el)
-    .child(cornerDiv().absolute().top(-w).left(-w).right(-w).bottom(bottom ? -w : -400).border(w).border_color(t.canvas).rounded(r + w))
-    .when(border, (e) => e.child(cornerDiv().absolute().top(0).left(0).right(0).bottom(0).rounded(r).border_1().border_color(t.border)));
-};
 
 function icon(p, size, color) {
   if (!p?.icon) return null;
@@ -32,12 +19,29 @@ function folder(cwd) {
   return cwd === h ? "~" : cwd.startsWith(h + "/") ? "~" + cwd.slice(h.length) : cwd;
 }
 
-class Pane extends View {
-  init() { this.hovered = false; }
+// 全螢幕程式（vim、htop）自己畫底色時，標題列跟著那個底色，文字改成對比最高的黑或白。
+function programInk(theme, background) {
+  const rgb = [1, 3, 5].map(i => parseInt(background.slice(i, i + 2), 16));
+  const linear = channel => {
+    const srgb = channel / 255;
+    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  };
+  const light = 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+  const black = (light + 0.05) / 0.05;
+  const white = 1.05 / (light + 0.05);
+  const ink = black >= white ? 0 : 255;
+  const mix = weight => "#" + rgb.map(channel =>
+    Math.round(channel + (ink - channel) * weight).toString(16).padStart(2, "0")
+  ).join("");
+  const foreground = mix(1);
+  return {
+    ...theme, foreground, muted: foreground, dim: mix(0.78), hover: mix(0.12),
+    accent: foreground, working: foreground, blocked: foreground, done: foreground,
+  };
+}
 
-  me() {
-    return panes().find((p) => p.pane === props()?.pane);
-  }
+export default class Pane extends View {
+  init() { this.hovered = false; }
 
   button(t, id, icon, command, args) {
     return div()
@@ -53,29 +57,38 @@ class Pane extends View {
       .child(svg(`mods/malfoid-pane/${icon}.svg`).size(14));
   }
 
-  render(cx) {
-    const t = theme();
-    const p = this.me();
+  render() {
+    const pane = props()?.pane;
+    const all = panes();
+    const p = all.find(p => p.pane === pane);
     if (!p) return div();
-    const name = ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
-    const pic = icon(p.program, 14, t.dim);
+    const base = theme();
+    const background = p.program_background;
+    const t = background ? programInk(base, background) : base;
+    // 程式沒設標題時，終端機的位址（t16）不算名字。
+    const title = p.title && p.title !== p.terminal && !/^t\d+$/.test(p.title) ? p.title : null;
+    const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || title || p.program?.name || "terminal";
+    const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
     const st = p.status;
-    const pane = p.pane;
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()
-      .px(10)
+      .px(14)
       .gap(8)
       .items_center()
-      .rounded_t(7).bg(t.background)
-      .border_b(1)
-      .border_color(t.border)
-      .text_size(12)
+      .when(!background, el => el.bg(t.chrome).border_b(1).border_color(t.border))
+      .text_size(12.5)
       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
       .on_click(() => run("pane.focus", { pane }))
-      .when(Boolean(pic), (el) => el.child(pic))
-      .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
-      .child(div().flex_1().truncate().text_color(t.dim).child(folder(p.cwd)))
+      .when(Boolean(pic), (el) => el.child(div().flex_none().opacity(p.focused || background ? 1 : 0.6).child(pic)))
+      .child(div().flex_none().truncate().max_w(260).font_medium().text_color(p.focused ? t.foreground : t.muted).child(name))
+      .when(p.zoomed, el => el.child(h_flex().id(`ph-zoomed-${pane}`).flex_none().h(20).px(7).gap(5).items_center().rounded(6)
+        .bg(t.accent + "24").text_size(11).font_medium().text_color(t.accent).cursor_pointer()
+        .hover(s => s.bg(t.accent + "38")).tooltip("Show all panes")
+        .on_click((_e, cx) => { cx.stop_propagation(); run("pane.zoom", { pane }); })
+        .child(svg("mods/malfoid-pane/unzoom.svg").size(12))
+        .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))
+      .child(div().flex_1().truncate().text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd)))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(st === "done", el => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
@@ -87,8 +100,4 @@ class Pane extends View {
       // 位址（t98 之類）與 agents 卡片、上方分頁同一個 ID；放最右側，hover 出現按鈕時位置不跳。mod pane 沒有 terminal 不顯示
       .when(Boolean(p.terminal), el => el.child(div().flex_none().px(4).rounded(4).border(1).border_color(t.border).text_size(10).text_color(t.dim).child(p.terminal)));
   }
-}
-
-export default class extends Pane {
-  render(cx) { return withCorners(super.render(cx), 7, false); }
 }

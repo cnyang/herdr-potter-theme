@@ -9,23 +9,13 @@ import * as fs from "fs/promises";
 import { appHome, readTextFile, writeTextFile, theme } from "herdr";
 import { save } from "./lib.js";
 
-import { theme as cornerTheme } from "herdr";
-import { div as cornerDiv } from "gpui-kit";
 
-// 節點 background 的圖片不吃 radius，方角會露在圓角外；從外側用 canvas 色粗框蓋住四個角。
-// r = 開口半徑（卡片圓角）；bottom=false 只遮上緣（pane 標題列）；border=true 補 1px 邊框（面板本身沒畫邊框時）。
-const withCorners = (el, r, bottom = true, border = false) => {
-  const t = cornerTheme(), w = 24;
-  return cornerDiv().relative().size_full().overflow_hidden().child(el)
-    .child(cornerDiv().absolute().top(-w).left(-w).right(-w).bottom(bottom ? -w : -400).border(w).border_color(t.canvas).rounded(r + w))
-    .when(border, (e) => e.child(cornerDiv().absolute().top(0).left(0).right(0).bottom(0).rounded(r).border_1().border_color(t.border)));
-};
 
 const dir = () => `${appHome().replace(/\\/g, "/")}/data/theme-notes`;
 const file = () => `${dir()}/note.md`;
 const io = { read: () => readTextFile(file()), write: (text, expected) => writeTextFile(file(), text, expected) };
 
-class MalfoidNotes extends View {
+export default class MalfoidNotes extends View {
   init(_props, cx) {
     this.s = { text: "", disk: null };
     this.area = TextareaState.new({ placeholder: "Write markdown…" });
@@ -95,7 +85,8 @@ class MalfoidNotes extends View {
     } else {
       body = Textarea.new(this.area).flex_1().min_h(0).w_full().p(14).text_size(13).text_color(t.foreground);
     }
-    return v_flex().id("notes").size_full().min_h(0).rounded(14).overflow_hidden().bg(`${t.chrome}99`).border_1().border_color(t.border).text_color(t.foreground).text_size(13).track_focus(this.handle)
+    // 右側面板的外框：只畫上、右、下三邊，圓角對齊 sheet 的 11px；左邊由 sheet 的分隔線負責
+    return v_flex().id("notes").size_full().min_h(0).overflow_hidden().rounded_r(11).border_t(1).border_r(1).border_b(1).border_color(t.border).bg(`${t.chrome}99`).text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_key_down((e, cx) => {
         // Edit 模式按 Esc 自動回 Preview；讀檔完成前不動作
         if (e.key === "escape" && this.ready && !this.preview) { this.showPreview(cx); cx.stop_propagation(); }
@@ -109,6 +100,3 @@ class MalfoidNotes extends View {
   }
 }
 
-export default class extends MalfoidNotes {
-  render(cx) { return withCorners(super.render(cx), 14); }
-}

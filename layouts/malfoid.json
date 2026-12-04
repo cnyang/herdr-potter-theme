@@ -154,7 +154,8 @@
                       "mod": "malfoid-pane"
                     },
                     "reveal": "always",
-                    "height": 30,
+                    "program_background": true,
+                    "height": 32,
                     "position": "top"
                   },
                   "background": {
@@ -169,11 +170,13 @@
                     "width": 1,
                     "color": "accent"
                   },
-                  "radius": 8,
-                  "gap": 12,
-                  "lone": true
+                  "gap": 1,
+                  "lone": true,
+                  "focus_lone": false,
+                  "veil": 0.15
                 }
-              }
+              },
+              "background": "border"
             },
             {
               "id": "panel",
@@ -224,12 +227,33 @@
               "background": {
                 "image": "mods/malfoid-chrome/sidebar.png",
                 "fit": "cover"
-              },
-              "radius": 14
+              }
             }
           ],
           "padding": 0,
-          "gap": 12
+          "gap": 0,
+          "background": "chrome",
+          "corners": {
+            "radii": [
+              11,
+              11,
+              11,
+              11
+            ],
+            "outside": "canvas"
+          },
+          "divider": {
+            "width": 1,
+            "color": "border"
+          }
+        },
+        {
+          "id": "gap-status",
+          "type": "column",
+          "size": {
+            "px": 12
+          },
+          "children": []
         },
         {
           "id": "status",
@@ -269,7 +293,7 @@
         }
       ],
       "resizable": false,
-      "gap": 12
+      "gap": 0
     }
   ],
   "background": "canvas",

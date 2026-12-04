@@ -21,6 +21,26 @@ function find(node, id) {
   return null;
 }
 
+// 分頁高度 = 分頁列高 52 − 上方留白 10；分頁貼著底板（work-body），選中的分頁用 accent 外框（上、左、右）站在 pane 的上緣框線上。
+const TAB_HEIGHT = 42;
+
+// 全螢幕程式自己畫底色時，pane 標題列跟著變色；選中的分頁也要跟，才看得出和 pane 相連。
+function inkOn(hex) {
+  const lin = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  const [r, g, b] = [1, 3, 5].map(i => lin(parseInt(hex.slice(i, i + 2), 16)));
+  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) ? "#000000" : "#ffffff";
+}
+
+// 選中分頁的底色：chrome 往 accent 混 42%（文字改 foreground 保持對比）（上緣有框線隔開，不必再與標題列同色）。
+function mix(background, foreground, weight) {
+  return "#" + [1, 3, 5].map(i => {
+    const base = parseInt(background.slice(i, i + 2), 16);
+    const ink = parseInt(foreground.slice(i, i + 2), 16);
+    return Math.round(base + (ink - base) * weight).toString(16).padStart(2, "0");
+  }).join("");
+}
+
 export default class Tabs extends View {
   init(_props, cx) {
     this.pressed = null;
@@ -83,14 +103,18 @@ export default class Tabs extends View {
     const button = (id, label, action, pill) => div().id(id).size(pill ? 36 : 26).flex_none().flex().items_center().justify_center().text_color(t.dim)
       .when(pill, el => el.rounded(8).text_size(18).bg(t.surface).border(1).border_color(t.border)).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
+    // 程式自畫底色時，選中分頁改用那個底色（與 pane 標題列一致）
+    const onSheet = panes().filter(p => p.tab === shown.find(x => x.active)?.id);
+    const sheetColor = (onSheet.find(p => p.zoomed) ?? (onSheet.length === 1 ? onSheet[0] : null))?.program_background ?? null;
     const item = (c, i) => {
       // 沒命名的分頁，Herdr 以位置數字命名（舊版為 tbN）；一律顯示 temp。
       const name = /^(tb)?\d+$/.test(c.name) ? "temp" : c.name;
-      // 選中分頁整圈 3px 框線（同 agents/spaces 的 focusRing），blocked 仍用 blocked 色；必須是最後一個 child
-      const ring = c.status === "blocked" ? t.blocked : t.accent;
-      return h_flex().id(`tab-${c.id}`).relative().h(42).rounded(9).px(11).gap(8).items_center().flex_none().text_size(13.5)
-        .border(1).border_color(c.status === "blocked" ? t.blocked : c.active ? t.accent : t.border).bg(c.active ? t.selected : t.surface).text_color(c.active ? t.accent : t.muted)
-        .hover(s => s.bg(t.hover))
+      return h_flex().id(`tab-${c.id}`).h(TAB_HEIGHT).rounded_t(9).px(11).gap(8).items_center().flex_none().text_size(13.5)
+        // 所有分頁都留 1px 上左右邊，只有選中的上色，文字位置才不會跳；pane 上緣框線（Herdr 畫在 mod 之上，蓋不掉）剛好是外框的底邊
+        .border_t(1).border_l(1).border_r(1).border_color(c.active ? t.accent : "#00000000")
+        .when(c.active, el => el.bg(sheetColor ?? mix(t.chrome, t.accent, 0.42)).font_medium())
+        .text_color(c.active ? (sheetColor ? inkOn(sheetColor) : t.foreground) : t.muted)
+        .when(!c.active, el => el.hover(s => s.bg(t.hover)))
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
@@ -104,8 +128,7 @@ export default class Tabs extends View {
           .child(addrs[c.id].join(", "))))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
-        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))))
-        .when(c.active, el => el.child(div().absolute().top(-1).left(-1).right(-1).bottom(-1).border(3).border_color(ring).rounded(9)));
+        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
     };
     const root = layout(), sidebar = find(root, "sidebar"), w = window();
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
@@ -128,10 +151,11 @@ export default class Tabs extends View {
         // 開啟中的面板按鈕：同分頁的整圈 3px 框線，必須是最後一個 child
         .when(on, el => el.child(div().absolute().top(-1).left(-1).right(-1).bottom(-1).border(3).border_color(t.accent).rounded(8)));
     };
-    return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center()
+    return h_flex().size_full().min_w(0).pr(10).pl(lightsPadding).gap(3).items_end()
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().children(shown.map(item)))
+      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_end().gap(3).overflow_x_scrollbar().children(shown.map(item)))
+      .child(h_flex().h(TAB_HEIGHT).flex_none().gap(3).items_center()
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }), true))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/malfoid-tabs/art/panel-files.svg")))
       .child(panelButton("lyrics", "Lyrics", "mods/malfoid-tabs/art/panel-lyrics.svg"))
@@ -139,6 +163,6 @@ export default class Tabs extends View {
       .child(panelButton("calendar", "Calendar", "mods/malfoid-tabs/art/panel-calendar.svg"))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/malfoid-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/malfoid-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
-        .child(button("close-window", w.platform === "windows" ? svg("mods/malfoid-tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
+        .child(button("close-window", w.platform === "windows" ? svg("mods/malfoid-tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close")))));
   }
 }
