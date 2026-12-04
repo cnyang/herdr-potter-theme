@@ -32,14 +32,8 @@ function inkOn(hex) {
   return (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) ? "#000000" : "#ffffff";
 }
 
-// 選中分頁的底色：chrome 往 accent 混 42%（文字改 foreground 保持對比）（上緣有框線隔開，不必再與標題列同色）。
-function mix(background, foreground, weight) {
-  return "#" + [1, 3, 5].map(i => {
-    const base = parseInt(background.slice(i, i + 2), 16);
-    const ink = parseInt(foreground.slice(i, i + 2), 16);
-    return Math.round(base + (ink - base) * weight).toString(16).padStart(2, "0");
-  }).join("");
-}
+// 選中分頁的底色：飽和的深翡翠綠（原本 chrome 往 accent 混 42% 會變灰青、偏髒）；文字用 foreground，對比約 4.5:1。上緣有框線隔開，不必再與標題列同色。
+const ACTIVE_TAB_BG = "#1B7A54";
 
 export default class Tabs extends View {
   init(_props, cx) {
@@ -112,7 +106,7 @@ export default class Tabs extends View {
       return h_flex().id(`tab-${c.id}`).h(TAB_HEIGHT).rounded_t(9).px(11).gap(8).items_center().flex_none().text_size(13.5)
         // 所有分頁都留 1px 上左右邊，只有選中的上色，文字位置才不會跳；pane 上緣框線（Herdr 畫在 mod 之上，蓋不掉）剛好是外框的底邊
         .border_t(1).border_l(1).border_r(1).border_color(c.active ? t.accent : "#00000000")
-        .when(c.active, el => el.bg(sheetColor ?? mix(t.chrome, t.accent, 0.42)).font_medium())
+        .when(c.active, el => el.bg(sheetColor ?? ACTIVE_TAB_BG).font_medium())
         .text_color(c.active ? (sheetColor ? inkOn(sheetColor) : t.foreground) : t.muted)
         .when(!c.active, el => el.hover(s => s.bg(t.hover)))
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
@@ -124,7 +118,7 @@ export default class Tabs extends View {
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .child(image(portraits[c.id]).size(30).rounded(6).flex_none())
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
-        .when(Boolean(addrs[c.id]), el => el.child(div().flex_none().px(4).rounded(4).border(1).border_color(t.border).text_size(10).text_color(t.dim)
+        .when(Boolean(addrs[c.id]), el => el.child(div().flex_none().px(4).rounded(4).border(1).border_color(c.active ? t.foreground : t.accent).text_size(11).font_medium().text_color(c.active ? t.foreground : t.accent)
           .child(addrs[c.id].join(", "))))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
