@@ -1,7 +1,7 @@
 // 修改自 Traveler：學院徽章、墨綠面板與獨立主題資產路徑。
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, run, props, window, setShared, updates, layout } from "herdr";
+import { theme, run, props, window, setShared, updates, layout, openOverlay, closeOverlay } from "herdr";
 
 import { theme as cornerTheme } from "herdr";
 import { div as cornerDiv } from "gpui-kit";
@@ -43,15 +43,23 @@ class WorkspaceChrome extends View {
   render() {
     const t = theme();
     const collapsed = narrow();
+    const row = (id, icon, label, showLabel, action) => h_flex().id(id).h(28).px(8).gap(9).items_center().rounded(8)
+      .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+      .on_click(action).child(svg(`mods/malfoid-chrome/${icon}.svg`).size(14))
+      .when(showLabel, el => el.child(label));
+    const dot = el => el.child(div().size(6).rounded_full().bg(t.accent));
+    // 左下角浮動清單：同一個 mod 以 popup 開啟自己，props.menu 區分兩種畫面。
+    if (props()?.menu) {
+      const pick = (name, args) => () => { closeOverlay(props().overlay); run(name, args); };
+      return v_flex().w_full().p(5).bg(t.popover).text_size(13)
+        .child(row("settings", "settings", "Settings", true, pick("app.settings")).when(Boolean(updates().app.ready), dot))
+        .child(row("machine", "plus", "Add machine", true, pick("mod.open", { name: "machine-add" })));
+    }
     if (props()?.footer) {
-      const row = (id, icon, label, dim, action) => h_flex().id(id).h(28).px(8).gap(9).items_center().rounded(8)
-        .text_color(dim ? t.dim : t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
-        .on_click(action).child(svg(`mods/malfoid-chrome/${icon}.svg`).size(14))
-        .when(!collapsed, el => el.child(label));
-      return v_flex().size_full().rounded(13).overflow_hidden().bg(`${t.chrome}c8`).px(8).pt(4).pb(8).text_size(13)
-        .child(row("settings", "settings", "Settings", false, () => run("app.settings"))
-          .when(Boolean(updates().app.ready), el => el.child(div().size(6).rounded_full().bg(t.accent))))
-        .child(row("machine", "plus", "Add machine", true, () => run("mod.open", { name: "machine-add" })));
+      return v_flex().size_full().rounded(13).overflow_hidden().bg(`${t.chrome}c8`).px(8).py(5).text_size(13)
+        .child(row("menu", "settings", "Menu", !collapsed,
+          () => openOverlay({ mod: "malfoid-chrome", kind: "popup", width: 180, props: { menu: true } }))
+          .when(Boolean(updates().app.ready), dot));
     }
     return h_flex().size_full().rounded(13).overflow_hidden().bg(`${t.chrome}c8`).pl(collapsed ? 6 : 14).pr(10).gap(4).items_center().text_size(13.5)
       .when(window()?.platform === "macos" && !collapsed, el => el.pl(76))
@@ -63,5 +71,5 @@ class WorkspaceChrome extends View {
 }
 
 export default class extends WorkspaceChrome {
-  render(cx) { return withCorners(super.render(cx), 13); }
+  render(cx) { return props()?.menu ? super.render(cx) : withCorners(super.render(cx), 13); }
 }

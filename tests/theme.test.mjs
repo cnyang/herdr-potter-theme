@@ -329,3 +329,11 @@ test("music mod lives inside the status bar, ships its icons and keeps the crash
   // 腳本 source 夾變動值會讓編譯快取失效、物件堆積後 osascript 當掉。
   assert.ok(!/Date\.now|Math\.random/.test(daemon.slice(0, daemon.indexOf("function run(argv)"))), "script sources must be constant");
 });
+
+test("sidebar footer is one button that opens Settings / Add machine as a floating list", () => {
+  const sidebar = json("layouts/malfoid.json").children.find(n => n.id === "sidebar");
+  assert.equal(sidebar.children.find(n => n.id === "sidebar-footer").size.px, 40);
+  const chrome = readFileSync(join(root, "mods/malfoid-chrome/main.js"), "utf8");
+  assert.match(chrome, /openOverlay\(\{ mod: "malfoid-chrome", kind: "popup"/);
+  assert.match(chrome, /props\(\)\?\.menu \? super\.render\(cx\) :/);
+});
