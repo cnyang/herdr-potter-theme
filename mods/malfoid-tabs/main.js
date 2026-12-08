@@ -4,6 +4,7 @@ import { h_flex } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
 import { assignPortraits } from "./portraits.js";
 import { ROTATE_MS, nextImage } from "./background.js";
+import { namesFor } from "./names.js";
 // localStorage 內容可能損毀；壞資料退回預設，不讓模組初始化失敗。
 function stored(key) {
   try {
@@ -38,6 +39,7 @@ const ACTIVE_TAB_BG = "#1B7A54";
 export default class Tabs extends View {
   init(_props, cx) {
     this.pressed = null;
+    this.naming = new Set();
     this.panels = stored("panels");
     this.portraits = stored("portraits");
     cx.timer.every(ROTATE_MS, () => this.rotateBackground());
@@ -90,6 +92,12 @@ export default class Tabs extends View {
       this.portraits = portraits;
       localStorage.setItem("portraits", JSON.stringify(portraits));
     }
+    // 沒命名的分頁真的改名（agent 卡片、ls 才看得到）；改名生效前會重繪多次，naming 避免重複送
+    for (const r of namesFor(allSpaces.flatMap(s => s.tabs ?? []))) {
+      if (this.naming.has(r.id)) continue;
+      this.naming.add(r.id);
+      run("tab.rename", r);
+    }
     // 位址（t98 之類）與 agents 卡片同一個 ID；分頁內多個終端全部列出
     const addrs = {};
     for (const p of panes()) if (p.terminal) (addrs[p.tab] ??= []).push(p.terminal);
@@ -101,8 +109,6 @@ export default class Tabs extends View {
     const onSheet = panes().filter(p => p.tab === shown.find(x => x.active)?.id);
     const sheetColor = (onSheet.find(p => p.zoomed) ?? (onSheet.length === 1 ? onSheet[0] : null))?.program_background ?? null;
     const item = (c, i) => {
-      // 沒命名的分頁，Herdr 以位置數字命名（舊版為 tbN）；一律顯示 temp。
-      const name = /^(tb)?\d+$/.test(c.name) ? "temp" : c.name;
       return h_flex().id(`tab-${c.id}`).h(TAB_HEIGHT).rounded_t(9).px(11).gap(8).items_center().flex_none().text_size(13.5)
         // 所有分頁都留 1px 上左右邊，只有選中的上色，文字位置才不會跳；pane 上緣框線（Herdr 畫在 mod 之上，蓋不掉）剛好是外框的底邊
         .border_t(1).border_l(1).border_r(1).border_color(c.active ? t.accent : "#00000000")
@@ -117,7 +123,7 @@ export default class Tabs extends View {
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .child(image(portraits[c.id]).size(30).rounded(6).flex_none())
-        .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
+        .child(div().max_w(170).truncate().child(c.zoomed ? `${c.name} Z` : c.name))
         .when(Boolean(addrs[c.id]), el => el.child(div().flex_none().px(4).rounded(4).border(1).border_color(c.active ? t.foreground : t.accent).text_size(11).font_medium().text_color(c.active ? t.foreground : t.accent)
           .child(addrs[c.id].join(", "))))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
